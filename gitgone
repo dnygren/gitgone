@@ -1,0 +1,139 @@
+#! /usr/bin/env bash
+###########################################################################
+# gitgone : Safely remove Git repository directory trees
+#
+# by Dan Nygren
+# Permanent E-mail: dan.nygren@gmail.com
+#
+#   It is too easy to delete other than the intended directory with
+# an rm -rf . This script asks if the user wants to remove directories
+# containing an .git subdirectory, which indicates it is a Git repository.
+# This is handy when you want to remove Git repository directory trees in
+# a project directory without danger of removing something unintended.
+#
+# CALL SEQUENCE  gitgone [-d directory]
+#
+# EXAMPLES     gitgone (asks to remove each Git repository in turn)
+#              gitgone -d git_dir_to_be_removed
+#              gitgone -h (prints help message)
+#
+# TARGET SYSTEM File systems with directories created by "git clone"
+#
+# DEVELOPED ON  Linux
+#
+# CALLS         rm
+#
+# CALLED BY     N/A
+#
+# INPUTS        Optional git directory
+#
+# OUTPUTS       Console output
+#
+# RETURNS       Exits with a 0 on success
+#
+# ERROR HANDLING    (Describe how errors are handled)
+#
+# WARNINGS      (1. Describe anything a maintainer should be aware of)
+#               (2. Describe anything a maintainer should be aware of)
+#               (N. Describe anything a maintainer should be aware of)
+###########################################################################
+
+# Location of executables
+RM=/bin/rm
+
+# ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+# ^^^^^^^^^^ Place code that may need modification above this point. ^^^^^^^^^^
+# ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+script_name=$(/usr/bin/basename "$0")
+
+exit_status=0 # Initialize script return value to 0 "success".
+
+#--- Functions ---
+Help ()
+{
+    # The Help function requires exit_status be set before it is called.
+    # If for some reason exit_status is undefined, set it to a non-zero
+    # (failure) value.
+    if [[ -z $exit_status ]]
+    then
+        exit_status=1
+    fi
+
+    # ">&2" redirects a stdout error message to stderr. $script_name is
+    # used so just the name (not including the path) of the command used to
+    # invoke this script is used. Thus you can rename this file and the
+    # correct command will be printed out without having to change the
+    # source code.
+
+    echo "Usage: $script_name
+[ -d (git directory to remove) ]
+[ -h (prints out this help message) ]" >&2
+    exit $exit_status         # Exit with appropriate status.
+}
+
+Process_git_directory ()
+{
+    if [[ -d $dir/.git ]] # If dir is a git directory ...
+    then
+        more=" more " # Set closing message to say repositories found
+        echo "Do you want to remove directory $dir and all its"\
+            "contents? (yes or no)"
+        read -r answer
+        case $answer in
+        yes|Yes|y|Y)
+            echo Deleting "$(pwd)"/"$dir" in five seconds.
+            echo Hit Ctrl-C to abort. ; sleep 5
+            echo Now deleting "$(pwd)"/"$dir" ...
+            delete="true" # Set flag to say repository deleted
+            $RM -rf ./"$dir" & # Run in background
+            #/bin/ls -la ./"$dir" & # For testing
+        ;;
+            *) # Anything not detected as a yes is considered a no
+        ;;
+        esac
+    else
+        echo "$(pwd)"/"$dir" is not a Git directory
+    fi
+}
+
+#--- Program Start ---
+
+# Get option parameters
+while getopts d:h opt
+do
+    case "$opt" in
+                d ) dir="${OPTARG}";;    # Directory to process
+                h ) exit_status=0
+                    Help;; # Call Help with a zero (success) exit_status
+                           # if help was specifically invoked.
+               \? ) exit_status=1
+                    Help;; # If an unknown flag is used, call Help with a
+                           # non-zero (failure) exit status.
+    esac
+done
+
+more=""     # Initialize closing message to say no repositories found.
+delete=""   # Initialize flag to say no repositories deleted.
+
+# If there is a -d argument, treat it as the only directory to process.
+if [ -n "$dir" ]
+    Process_git_directory
+# Otherwise look at each directory in turn.
+else
+    for dir in *
+    do
+        Process_git_directory
+    done
+    echo ""
+    echo No"$more"Git repositories found in "$(pwd)".
+fi
+
+# If no git directories were deleted, do not print background process message.
+if [ -n "$delete" ]; then
+    echo -n "Waiting for any background processes to complete ... "
+    wait # Wait for any background processes to finish
+    echo Done
+fi
+
+exit 0 # Exit success
